@@ -47,7 +47,7 @@ td.editable textarea{min-height:56px;resize:vertical}
 </aside>
 <main>
 <h1>სპონსორების დაფა</h1>
-<div id="msg" role="status">მზადაა</div>
+
 <div class="bar"><input id="colName" placeholder="ორგანიზატორის სახელი"><button id="addCol">სპონსორების გრაფის დამატება</button></div>
 <div class="board" id="board"></div>
 <div class="bar"><h2 style="margin:0">საერთო ცხრილი</h2>
@@ -114,8 +114,6 @@ function load(){
     state.seeded=true;
     persist();
     say("ჩაიტვირთა "+added+" კონტაქტი (ინახება ამ ბრაუზერში).");
-  }else{
-    say("მზადაა — მონაცემები ინახება ამ ბრაუზერში.");
   }
 }
 
