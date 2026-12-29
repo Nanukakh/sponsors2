@@ -1,3 +1,6 @@
+აი სრული, შესწორებული კოდი — პირდაპირ დააკოპირე და ჩასვი GitHub-ზე შენს `index.html` ფაილში:
+
+```html
 <!doctype html>
 <html lang="ka">
 <head>
@@ -14,16 +17,25 @@ main{flex:1;min-width:300px;padding:16px}
 h1{font-size:22px;margin:0 0 12px}h2{font-size:15px;margin:14px 0 6px}
 input,select,textarea,button{font:inherit;color:inherit;border:1px solid #d9dcea;border-radius:8px;padding:6px 8px;background:#fff;max-width:100%}
 button{background:#5b57c7;border-color:#5b57c7;color:#fff;cursor:pointer}
+button.danger{background:#c93b4b;border-color:#c93b4b}
+button.secondary{background:#fff;color:#27303f;border-color:#d9dcea}
+button:disabled{opacity:.5;cursor:not-allowed}
 textarea{width:100%;min-height:180px;resize:vertical}
-.board{display:flex;gap:10px;overflow-x:auto;padding-bottom:10px;align-items:flex-start}
-.col{flex:0 0 220px;border-radius:12px;padding:10px;background:var(--c)}
-.col>input{width:100%;font-weight:700;background:transparent;border-color:transparent}
-.card{background:#fff;border-radius:8px;padding:8px;margin-top:8px;overflow-wrap:anywhere}
-.card select{width:100%;margin-top:4px}
+.board{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;align-items:flex-start}
+.col{flex:0 0 140px;border-radius:10px;padding:6px 8px;background:var(--c)}
+.col>input{width:100%;font-weight:700;font-size:12px;padding:2px 4px;background:transparent;border-color:transparent}
+.card{background:#fff;border-radius:7px;padding:6px;margin-top:6px;font-size:12px;overflow-wrap:anywhere}
+.card select{width:100%;margin-top:4px;padding:4px;font-size:12px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 8px;align-items:center}
 .wrap{overflow-x:auto}table{border-collapse:collapse;width:100%}
 th,td{text-align:left;padding:7px;border-bottom:1px solid #e8e9f2;vertical-align:top}
+td.editable{cursor:text}
+td.editable input,td.editable textarea{width:100%;min-width:140px;padding:4px 6px;font-size:13px}
+td.editable textarea{min-height:56px;resize:vertical}
+.cb-cell{width:34px;text-align:center}
+.actions{display:flex;gap:4px;flex-wrap:wrap;white-space:nowrap}
 #msg{color:#8a4b00}
+.file-mode{font-size:12px;display:inline-flex;align-items:center;gap:4px;background:#f4f5fa;padding:4px 8px;border-radius:8px;border:1px solid #d9dcea}
 </style>
 </head>
 <body>
@@ -43,9 +55,11 @@ th,td{text-align:left;padding:7px;border-bottom:1px solid #e8e9f2;vertical-align
 <div class="board" id="board"></div>
 <div class="bar"><h2 style="margin:0">საერთო ცხრილი</h2>
 <label>Excel-ის ატვირთვა <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple></label>
+<label class="file-mode"><input type="checkbox" id="replaceOnUpload"> ძველი სიის წაშლა და ჩანაცვლება</label>
 <input id="newName" placeholder="ახალი კომპანია"><button id="add">დამატება</button>
-<input id="q" placeholder="ძებნა"></div>
-<div class="wrap"><table><thead><tr><th>კომპანია</th><th>საკონტაქტო</th><th>შენიშვნა</th><th>ვინ უკავშირდება</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<input id="q" placeholder="ძებნა">
+<button id="delSelected" class="danger" disabled>მონიშნულების წაშლა (0)</button></div>
+<div class="wrap"><table><thead><tr><th class="cb-cell"><input type="checkbox" id="selectAll" title="ყველას მონიშვნა"></th><th>კომპანია</th><th>საკონტაქტო</th><th>შენიშვნა</th><th>ვინ უკავშირდება</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
@@ -57,6 +71,8 @@ const STATUS=["მისაწერია","მივწერეთ","შე�
 const TINTS=["#d9f2f2","#ffe6d6","#eaf4cf","#f8e1f4"];
 
 let state={list:[],goals:[],names:{},cols:[],secs:[],order:"",split:"",secTexts:{},seeded:false};
+let selectedIds=new Set();
+let editingId=null;
 
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
 const say=t=>$("msg").textContent=t;
@@ -113,11 +129,32 @@ function select(opts,val,fn){
 }
 
 function delBtn(onDelete){
-  const b=el("button",{textContent:"წაშლა",onclick:()=>{
+  const b=el("button",{textContent:"წაშლა",className:"danger",onclick:()=>{
     if(b.dataset.sure){onDelete();}
     else{b.dataset.sure=1;b.textContent="დარწმუნებული ხარ?";}
   }});
   return b;
+}
+
+function updateSelectionUI(visibleRows){
+  const count=selectedIds.size;
+  const delBtnEl=$("delSelected");
+  delBtnEl.disabled=count===0;
+  delBtnEl.textContent=count>0?"მონიშნულების წაშლა ("+count+")":"მონიშნულების წაშლა (0)";
+  const selectAllEl=$("selectAll");
+  if(visibleRows.length===0){
+    selectAllEl.checked=false;
+    selectAllEl.indeterminate=false;
+  }else{
+    const selVisible=visibleRows.filter(c=>selectedIds.has(c.id)).length;
+    selectAllEl.checked=selVisible===visibleRows.length;
+    selectAllEl.indeterminate=selVisible>0&&selVisible<visibleRows.length;
+  }
+}
+
+function getVisibleRows(){
+  const q=$("q").value.toLowerCase();
+  return state.list.filter(c=>[c.company,c.contact,c.note].join(" ").toLowerCase().includes(q));
 }
 
 function board(){
@@ -132,13 +169,13 @@ function board(){
       state.goals.forEach(g=>col.append(el("div",{className:"card"},el("div",{textContent:g.text}),delBtn(()=>{
         state.goals=state.goals.filter(x=>x.id!==g.id);persist();board();
       }))));
-      const n=el("input",{placeholder:"+ ახალი მიზანი (Enter)",onkeydown:e=>{
+      const n=el("input",{placeholder:"+ მიზანი",onkeydown:e=>{
         if(e.key==="Enter"&&n.value.trim()){
           state.goals.push({id:"g"+Date.now(),text:n.value.trim()});
           persist();n.value="";n.blur();board();
         }
       }});
-      n.style.cssText="width:100%;margin-top:8px";
+      n.style.cssText="width:100%;margin-top:6px;padding:4px;font-size:12px";
       col.append(n);
     }else{
       state.list.filter(c=>c.owner===k).forEach(c=>col.append(el("div",{className:"card"},
@@ -152,17 +189,54 @@ function board(){
 }
 
 function table(){
-  const q=$("q").value.toLowerCase();
   const own=allCols().filter(c=>c[0]!=="goals");
-  $("rows").replaceChildren(...state.list.filter(c=>[c.company,c.contact,c.note].join(" ").toLowerCase().includes(q)).map(c=>{
-    const tr=el("tr",{},...[c.company,c.contact,c.note].map(t=>el("td",{textContent:t||""})));
-    tr.append(
-      el("td",{},select([["","თავისუფალია"],...own.map(([k])=>[k,title(k)])],c.owner||"",v=>{c.owner=v;persist();draw();})),
-      el("td",{},delBtn(()=>{state.list=state.list.filter(x=>x.id!==c.id);persist();draw();}))
-    );
+  const visible=getVisibleRows();
+  $("rows").replaceChildren(...visible.map(c=>{
+    const isEditing=editingId===c.id;
+    const cb=el("input",{type:"checkbox",checked:selectedIds.has(c.id),onchange:()=>{
+      if(cb.checked)selectedIds.add(c.id);else selectedIds.delete(c.id);
+      updateSelectionUI(getVisibleRows());
+    }});
+    const tr=el("tr",{},el("td",{className:"cb-cell"},cb));
+    if(isEditing){
+      const inpComp=el("input",{value:c.company||""});
+      const inpCont=el("textarea",{value:c.contact||""});
+      const inpNote=el("textarea",{value:c.note||""});
+      tr.append(
+        el("td",{className:"editable"},inpComp),
+        el("td",{className:"editable"},inpCont),
+        el("td",{className:"editable"},inpNote),
+        el("td",{},select([["","თავისუფალია"],...own.map(([k])=>[k,title(k)])],c.owner||"",v=>{c.owner=v;persist();board();})),
+        el("td",{className:"actions"},
+          el("button",{textContent:"შენახვა",onclick:()=>{
+            c.company=inpComp.value.trim();
+            c.contact=inpCont.value.trim();
+            c.note=inpNote.value.trim();
+            editingId=null;
+            persist();draw();
+            say("მონაცემები განახლდა: "+c.company);
+          }}),
+          el("button",{textContent:"გაუქმება",className:"secondary",onclick:()=>{editingId=null;table();}})
+        )
+      );
+    }else{
+      tr.append(
+        ...[c.company,c.contact,c.note].map(t=>el("td",{textContent:t||"",ondblclick:()=>{editingId=c.id;table();}})),
+        el("td",{},select([["","თავისუფალია"],...own.map(([k])=>[k,title(k)])],c.owner||"",v=>{c.owner=v;persist();draw();})),
+        el("td",{className:"actions"},
+          el("button",{textContent:"ჩასწორება",className:"secondary",onclick:()=>{editingId=c.id;table();}}),
+          delBtn(()=>{
+            state.list=state.list.filter(x=>x.id!==c.id);
+            selectedIds.delete(c.id);
+            persist();draw();
+          })
+        )
+      );
+    }
     tr.style.background=(own.find(x=>x[0]===c.owner)||[])[2]||"";
     return tr;
   }));
+  updateSelectionUI(visible);
 }
 
 function draw(){board();table();}
@@ -210,9 +284,38 @@ $("add").onclick=()=>{
 
 $("q").oninput=table;
 
+$("selectAll").onchange=e=>{
+  const visible=getVisibleRows();
+  if(e.target.checked)visible.forEach(c=>selectedIds.add(c.id));
+  else visible.forEach(c=>selectedIds.delete(c.id));
+  table();
+};
+
+$("delSelected").onclick=()=>{
+  const count=selectedIds.size;
+  if(count===0)return;
+  if(confirm("დარწმუნებული ხარ, რომ გინდა "+count+" მონიშნული კომპანიის წაშლა?")){
+    state.list=state.list.filter(c=>!selectedIds.has(c.id));
+    selectedIds.clear();
+    editingId=null;
+    persist();draw();
+    say("წაიშალა "+count+" კონტაქტი.");
+  }
+};
+
 $("file").onchange=async e=>{
   let added=0;
+  const replace=$("replaceOnUpload").checked;
   try{
+    if(replace){
+      if(!confirm("ნამდვილად გინდა ძველი სიის წაშლა და მხოლოდ ახალი Excel-ის ჩატვირთვა?")){
+        e.target.value="";
+        return;
+      }
+      state.list=[];
+      selectedIds.clear();
+      editingId=null;
+    }
     for(const f of e.target.files){
       const wb=XLSX.read(await f.arrayBuffer());
       for(const s of wb.SheetNames){
@@ -228,10 +331,12 @@ $("file").onchange=async e=>{
       }
     }
     persist();draw();
-    say("დაემატა "+added+" კონტაქტი.");
+    say((replace?"ძველი სია ჩანაცვლდა. დაემატა ":"დაემატა ")+added+" კონტაქტი.");
   }catch(err){say("ატვირთვა შეწყდა (დაემატა "+added+"). სცადე ფაილი თავიდან.")}
   e.target.value="";
 };
 </script>
 </body>
 </html>
+
+```
